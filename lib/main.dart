@@ -31,6 +31,7 @@ abstract final class AppColors {
   static const coral = Color(0xFFF8C5C2);
   static const lavender = Color(0xFFC7CBF9);
   static const carryOn = Color(0xFFB45309);
+  static const modeOn = Color(0xFF4338CA);
   static const switchTrackOff = Color(0xFFD1DFDA);
   static const barTrack = Color(0xFFE9F2EF);
   static const statusDemo = Color(0xFF0EA5E9);
@@ -504,7 +505,7 @@ class AluHomePage extends StatefulWidget {
 
 class _AluHomePageState extends State<AluHomePage> {
   final TextEditingController _ipController =
-      TextEditingController(text: '192.168.4.1');
+      TextEditingController(text: '192.168.1.50');
 
   bool _connected = false;
   bool _demoMode = false;
@@ -514,12 +515,14 @@ class _AluHomePageState extends State<AluHomePage> {
   int _b = 0;
   final List<int> _sBits = [0, 0, 0, 0]; // [S0, S1, S2, S3]
   int _cin = 0;
+  int _m = 0;
   AluResult? _result;
 
   int get _sValue =>
       (_sBits[3] << 3) | (_sBits[2] << 2) | (_sBits[1] << 1) | _sBits[0];
 
-  AluPayload get _payload => AluPayload(a: _a, b: _b, s: _sValue, cin: _cin);
+  AluPayload get _payload =>
+      AluPayload(a: _a, b: _b, s: _sValue, cin: _cin, m: _m);
 
   @override
   void dispose() {
@@ -556,9 +559,12 @@ class _AluHomePageState extends State<AluHomePage> {
     }
     setState(() => _loading = true);
     try {
-      await pingEsp32(_ipController.text);
+      final data = await pingEsp32(_ipController.text, payload: _payload);
       if (!mounted) return;
-      setState(() => _connected = true);
+      setState(() {
+        _connected = true;
+        _result = data;
+      });
       await _showAlert('تم الاتصال', 'تم الاتصال بالـ ESP32 بنجاح');
     } catch (err) {
       if (!mounted) return;
@@ -738,7 +744,7 @@ class _AluHomePageState extends State<AluHomePage> {
                               color: AppColors.ink,
                             ),
                             decoration: const InputDecoration(
-                              hintText: '192.168.4.1',
+                              hintText: '192.168.1.50',
                               border: InputBorder.none,
                               isDense: true,
                               contentPadding: EdgeInsets.symmetric(vertical: 8),
@@ -875,14 +881,14 @@ class _AluHomePageState extends State<AluHomePage> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'خطوط الاختيار S0–S3 و Cin',
+                              'خطوط الاختيار S0–S3 و Cin و M',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.ink,
                               ),
                             ),
-                            _MonoChip(text: 'S=${toBin4(_sValue)}'),
+                            _MonoChip(text: 'S=${toBin4(_sValue)} · M=$_m'),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -906,6 +912,16 @@ class _AluHomePageState extends State<AluHomePage> {
                                 activeColor: AppColors.carryOn,
                                 onTap: () =>
                                     setState(() => _cin = _cin == 0 ? 1 : 0),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _LineButton(
+                                label: 'M',
+                                value: _m,
+                                activeColor: AppColors.modeOn,
+                                onTap: () =>
+                                    setState(() => _m = _m == 0 ? 1 : 0),
                               ),
                             ),
                           ],

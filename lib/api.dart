@@ -30,18 +30,21 @@ class AluPayload {
     required this.b,
     required this.s,
     required this.cin,
+    this.m = 0,
   });
 
   final int a;
   final int b;
   final int s;
   final int cin;
+  final int m;
 
   Map<String, int> toJson() => {
-        'a': a,
-        'b': b,
-        's': s,
-        'cin': cin,
+        'A': a,
+        'B': b,
+        'S': s,
+        'Cin': cin,
+        'M': m,
       };
 }
 
@@ -63,14 +66,15 @@ class AluResult {
   final int cout;
 
   factory AluResult.fromJson(Map<String, dynamic> json) {
-    final f = (json['f'] as num?)?.toInt() ?? 0;
+    final f = ((json['F'] ?? json['f']) as num?)?.toInt() ?? 0;
+    final cout = ((json['Cout'] ?? json['cout']) as num?)?.toInt() ?? 0;
     return AluResult(
       f: f,
       f0: (json['f0'] as num?)?.toInt() ?? ((f >> 0) & 1),
       f1: (json['f1'] as num?)?.toInt() ?? ((f >> 1) & 1),
       f2: (json['f2'] as num?)?.toInt() ?? ((f >> 2) & 1),
       f3: (json['f3'] as num?)?.toInt() ?? ((f >> 3) & 1),
-      cout: (json['cout'] as num?)?.toInt() ?? 0,
+      cout: cout,
     );
   }
 }
@@ -93,10 +97,21 @@ Future<Map<String, dynamic>> _fetchJson(
         : httpClient.get(uri);
 
     final response = await request.timeout(kRequestTimeout);
+    final rawText = utf8.decode(response.bodyBytes);
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      try {
+        final errJson = jsonDecode(rawText);
+        if (errJson is Map<String, dynamic> && errJson['error'] != null) {
+          throw Exception('${errJson['error']} (HTTP ${response.statusCode})');
+        }
+      } on FormatException {
+        // Fall through to generic HTTP status error.
+      }
       throw Exception('HTTP ${response.statusCode}');
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+
+    final decoded = jsonDecode(rawText);
     if (decoded is Map<String, dynamic>) {
       return decoded;
     }
@@ -110,11 +125,14 @@ Future<Map<String, dynamic>> _fetchJson(
   }
 }
 
-Future<Map<String, dynamic>> pingEsp32(
+/// Checks connectivity against the ESP32 `POST /calc` endpoint (since the
+/// firmware does not expose a `/ping` route).
+Future<AluResult> pingEsp32(
   String ip, {
+  AluPayload payload = const AluPayload(a: 0, b: 0, s: 0, cin: 0, m: 0),
   http.Client? client,
 }) {
-  return _fetchJson(_makeUrl(ip, '/ping'), client: client);
+  return sendAluJson(ip, payload, client: client);
 }
 
 Future<AluResult> sendAluJson(
@@ -123,7 +141,7 @@ Future<AluResult> sendAluJson(
   http.Client? client,
 }) async {
   final json = await _fetchJson(
-    _makeUrl(ip, '/alu'),
+    _makeUrl(ip, '/calc'),
     client: client,
     isPost: true,
     body: payload.toJson(),
@@ -143,12 +161,13 @@ AluResult simulateAlu(AluPayload payload) {
   }
 
   final f = res & 15;
+  final cout = payload.m == 1 ? 0 : (res > 15 ? 1 : 0);
   return AluResult(
     f: f,
     f0: (f >> 0) & 1,
     f1: (f >> 1) & 1,
     f2: (f >> 2) & 1,
     f3: (f >> 3) & 1,
-    cout: res > 15 ? 1 : 0,
+    cout: cout,
   );
 }

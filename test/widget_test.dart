@@ -9,7 +9,7 @@ void main() {
 
     expect(find.text('ESP32 4-Bit ALU'), findsOneWidget);
     expect(find.text('غير متصل'), findsOneWidget);
-    expect(find.text('JSON: {"a":0,"b":0,"s":0,"cin":0}'), findsOneWidget);
+    expect(find.text('JSON: {"A":0,"B":0,"S":0,"Cin":0,"M":0}'), findsOneWidget);
 
     // Enable demo mode
     await tester.tap(find.byType(Switch));
@@ -28,7 +28,12 @@ void main() {
     await tester.tap(find.text('+').last);
     await tester.pump();
 
-    expect(find.text('JSON: {"a":2,"b":1,"s":0,"cin":0}'), findsOneWidget);
+    // Toggle M to 1
+    await tester.ensureVisible(find.text('M'));
+    await tester.tap(find.text('M'));
+    await tester.pump();
+
+    expect(find.text('JSON: {"A":2,"B":1,"S":0,"Cin":0,"M":1}'), findsOneWidget);
 
     // Send and verify simulated result F = 3 (0011)
     await tester.ensureVisible(find.text('Send — إرسال JSON وقراءة النتيجة'));
